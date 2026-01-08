@@ -1,0 +1,101 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  release:
+    types: [published]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        buffer-size: [256, 1024, 4096]
+        rust: [stable, nightly]
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Rust ${{ matrix.rust }}
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: ${{ matrix.rust }}
+    
+    - name: Cache cargo
+      uses: actions/cache@v3
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          target
+        key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}-${{ matrix.buffer-size }}
+    
+    - name: Build with buffer size ${{ matrix.buffer-size }}
+      env:
+        KGSL_BUFFER_SIZE: ${{ matrix.buffer-size }}
+        RUSTFLAGS: "-D warnings"
+      run: cargo build --all-features --verbose
+    
+    - name: Test with buffer size ${{ matrix.buffer-size }}
+      env:
+        KGSL_BUFFER_SIZE: ${{ matrix.buffer-size }}
+      run: cargo test --verbose
+    
+    - name: Run examples
+      env:
+        KGSL_BUFFER_SIZE: ${{ matrix.buffer-size }}
+      run: |
+        cargo run --example demo_basic --verbose || true
+        cargo run --example demo_ascii --verbose || true
+  
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        components: clippy, rustfmt
+    
+    - name: Clippy
+      env:
+        KGSL_BUFFER_SIZE: 1024
+      run: cargo clippy --all-features -- -D warnings
+    
+    - name: Format check
+      run: cargo fmt -- --check
+  
+  release-builds:
+    runs-on: ubuntu-latest
+    needs: [test, lint]
+    if: github.event_name == 'release'
+    
+    strategy:
+      matrix:
+        target: [x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu]
+        buffer-size: [512, 1024, 2048]
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@stable
+    
+    - name: Add target
+      run: rustup target add ${{ matrix.target }}
+    
+    - name: Build release
+      env:
+        KGSL_BUFFER_SIZE: ${{ matrix.buffer-size }}
+        CARGO_TARGET_DIR: ./target/release-${{ matrix.target }}-${{ matrix.buffer-size }}
+      run: |
+        cargo build --release --target ${{ matrix.target }}
+        ls -lh ./target/release-${{ matrix.target }}-${{ matrix.buffer-size }}/release/
+    
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: kgsl-${{ matrix.target }}-buffer-${{ matrix.buffer-size }}
+        path: ./target/release-${{ matrix.target }}-${{ matrix.buffer-size }}/release/kgsl_info*

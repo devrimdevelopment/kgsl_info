@@ -1,0 +1,61 @@
+[package]
+name = "kgsl_info"
+version = "0.1.0"
+edition = "2024"
+description = "Safe Rust interface for Qualcomm KGSL (Kernel Graphics Support Layer) driver"
+repository = "https://github.com/devrimdevelopment/kgsl-info"
+license = "MIT"
+readme = "README.md"
+keywords = ["gpu", "adreno", "qualcomm", "kgsl", "linux"]
+categories = ["api-bindings", "hardware-support"]
+build = "build.rs" 
+
+[dependencies]
+libc = "0.2"
+
+[features]
+serialization = ["serde", "serde_json"]
+
+[dependencies.serde]
+version = "1.0"
+optional = true
+features = ["derive"]
+
+[dependencies.serde_json]
+version = "1.0"
+optional = true
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = 'unwind'
+
+[profile.minimal]
+inherits = "release"
+opt-level = "z"        # Optimize for size, not speed
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"      
+
+[[example]]
+name = "json_export"
+path = "examples/json_export.rs"
+required-features = ["serialization"]
+
+[[example]]
+name = "demo_basic"
+path = "examples/demo_basic.rs"
+
+[[example]]
+name = "demo_typed"
+path = "examples/demo_typed.rs"
+
+[[example]]
+name = "demo_extended"
+path = "examples/demo_extended.rs"
+
+[[example]]
+name = "demo_ascii"
+path = "examples/demo_ascii.rs"
